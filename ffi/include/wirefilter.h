@@ -136,6 +136,11 @@ bool wirefilter_add_type_field_to_scheme(struct wirefilter_scheme_builder *build
                                          size_t name_len,
                                          struct wirefilter_type ty);
 
+bool wirefilter_add_optional_type_field_to_scheme(struct wirefilter_scheme_builder *builder,
+                                                  const char *name_ptr,
+                                                  size_t name_len,
+                                                  struct wirefilter_type ty);
+
 bool wirefilter_add_always_list_to_scheme(struct wirefilter_scheme_builder *builder,
                                           struct wirefilter_type ty);
 

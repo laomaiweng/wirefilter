@@ -304,6 +304,17 @@ pub extern "C" fn wirefilter_add_type_field_to_scheme(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn wirefilter_add_optional_type_field_to_scheme(
+    builder: &mut SchemeBuilder,
+    name_ptr: *const c_char,
+    name_len: usize,
+    ty: CType,
+) -> bool {
+    let name = to_str!(name_ptr, name_len);
+    builder.add_optional_field(name, ty.into()).is_ok()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn wirefilter_add_always_list_to_scheme(
     builder: &mut SchemeBuilder,
     ty: CType,
