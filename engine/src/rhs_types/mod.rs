@@ -5,6 +5,7 @@ mod int;
 mod ip;
 mod list;
 mod map;
+mod uint64;
 mod regex;
 mod wildcard;
 
@@ -15,5 +16,6 @@ pub use self::int::IntRange;
 pub use self::ip::{ExplicitIpRange, IpCidr, IpRange};
 pub use self::list::ListName;
 pub use self::map::UninhabitedMap;
+pub use self::uint64::UInt64Range;
 pub use self::regex::{Error as RegexError, Regex, RegexFormat};
 pub use self::wildcard::{Wildcard, WildcardError};

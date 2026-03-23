@@ -142,6 +142,15 @@ pub enum ComparisonOpExpr {
         rhs: i64,
     },
 
+    /// UInt64 comparison
+    UInt64 {
+        /// UInt64 comparison operator:
+        /// * "&" | "bitwise_and"
+        op: IntOp,
+        /// Right-hand side unsigned 64-bit integer value
+        rhs: u64,
+    },
+
     /// "contains" comparison
     #[serde(serialize_with = "serialize_contains")]
     Contains(BytesExpr),
@@ -337,7 +346,8 @@ impl ComparisonExpr {
             match (&lhs_type, op) {
                 (Type::Ip, ComparisonOp::In)
                 | (Type::Bytes, ComparisonOp::In)
-                | (Type::Int, ComparisonOp::In) => {
+                | (Type::Int, ComparisonOp::In)
+                | (Type::UInt64, ComparisonOp::In) => {
                     if expect(input, "$").is_ok() {
                         let (name, input) = ListName::lex(input)?;
                         let list = parser.scheme.get_list(&lhs_type).ok_or((
@@ -358,13 +368,18 @@ impl ComparisonExpr {
                 }
                 (Type::Ip, ComparisonOp::Ordering(op))
                 | (Type::Bytes, ComparisonOp::Ordering(op))
-                | (Type::Int, ComparisonOp::Ordering(op)) => {
+                | (Type::Int, ComparisonOp::Ordering(op))
+                | (Type::UInt64, ComparisonOp::Ordering(op)) => {
                     let (rhs, input) = RhsValue::lex_with(input, lhs_type)?;
                     (ComparisonOpExpr::Ordering { op, rhs }, input)
                 }
                 (Type::Int, ComparisonOp::Int(op)) => {
                     let (rhs, input) = i64::lex(input)?;
                     (ComparisonOpExpr::Int { op, rhs }, input)
+                }
+                (Type::UInt64, ComparisonOp::Int(op)) => {
+                    let (rhs, input) = u64::lex(input)?;
+                    (ComparisonOpExpr::UInt64 { op, rhs }, input)
                 }
                 (Type::Bytes, ComparisonOp::Bytes(op)) => match op {
                     BytesOp::Contains => {
@@ -506,6 +521,18 @@ impl Expr for ComparisonExpr {
 
                                 lhs.compile_with(compiler, $def, IpOp { op, ip })
                             }
+                            RhsValue::UInt64(val) => {
+                                struct UInt64Op(u64);
+
+                                impl<U> Compare<U> for UInt64Op {
+                                    #[inline]
+                                    fn compare<'e>(&self, value: &LhsValue<'e>, _: &'e ExecutionContext<'e, U>) -> bool {
+                                        *cast_value!(value, UInt64) $op self.0
+                                    }
+                                }
+
+                                lhs.compile_with(compiler, $def, UInt64Op(val))
+                            }
                             RhsValue::Bool(_) | RhsValue::Array(_) | RhsValue::Map(_) => unreachable!(),
                         }
                     };
@@ -534,6 +561,24 @@ impl Expr for ComparisonExpr {
                         _: &'e ExecutionContext<'e, U>,
                     ) -> bool {
                         cast_value!(value, Int) & self.0 != 0
+                    }
+                }
+                lhs.compile_with(compiler, false, BitwiseAnd(rhs))
+            }
+            ComparisonOpExpr::UInt64 {
+                op: IntOp::BitwiseAnd,
+                rhs,
+            } => {
+                struct BitwiseAnd(u64);
+
+                impl<U> Compare<U> for BitwiseAnd {
+                    #[inline]
+                    fn compare<'e>(
+                        &self,
+                        value: &LhsValue<'e>,
+                        _: &'e ExecutionContext<'e, U>,
+                    ) -> bool {
+                        cast_value!(value, UInt64) & self.0 != 0
                     }
                 }
                 lhs.compile_with(compiler, false, BitwiseAnd(rhs))
@@ -740,6 +785,24 @@ impl Expr for ComparisonExpr {
                     }
 
                     lhs.compile_with(compiler, false, OneOfInt(values))
+                }
+                RhsValues::UInt64(values) => {
+                    let values: RangeSet<_> = values.into_iter().map(Into::into).collect();
+
+                    struct OneOfUInt64(RangeSet<u64>);
+
+                    impl<U> Compare<U> for OneOfUInt64 {
+                        #[inline]
+                        fn compare<'e>(
+                            &self,
+                            value: &LhsValue<'e>,
+                            _: &'e ExecutionContext<'e, U>,
+                        ) -> bool {
+                            self.0.contains(cast_value!(value, UInt64))
+                        }
+                    }
+
+                    lhs.compile_with(compiler, false, OneOfUInt64(values))
                 }
                 RhsValues::Bytes(values) => {
                     let values: BTreeSet<Box<[u8]>> = values.into_iter().map(Into::into).collect();

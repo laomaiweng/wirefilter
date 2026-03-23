@@ -42,6 +42,7 @@ pub enum CPrimitiveType {
     Bytes = 2u8,
     Int = 3u8,
     Bool = 4u8,
+    UInt64 = 5u8,
 }
 
 enum Layer {
@@ -96,6 +97,7 @@ impl From<CType> for Type {
                 CPrimitiveType::Bytes => Type::Bytes,
                 CPrimitiveType::Int => Type::Int,
                 CPrimitiveType::Ip => Type::Ip,
+                CPrimitiveType::UInt64 => Type::UInt64,
             },
         }
     }
@@ -123,6 +125,11 @@ impl From<Type> for CType {
                 len: 0,
                 layers: 0,
                 primitive: CPrimitiveType::Bool.into(),
+            },
+            Type::UInt64 => CType {
+                len: 0,
+                layers: 0,
+                primitive: CPrimitiveType::UInt64.into(),
             },
             Type::Array(arr) => Self::from(Type::from(arr)).push(Layer::Array),
             Type::Map(map) => Self::from(Type::from(map)).push(Layer::Map),
@@ -576,6 +583,17 @@ pub extern "C" fn wirefilter_add_int_value_to_execution_context(
     name_ptr: *const c_char,
     name_len: usize,
     value: i64,
+) -> bool {
+    let name = to_str!(name_ptr, name_len);
+    exec_context.set_field_value_from_name(name, value).is_ok()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn wirefilter_add_uint64_value_to_execution_context(
+    exec_context: &mut ExecutionContext<'_>,
+    name_ptr: *const c_char,
+    name_len: usize,
+    value: u64,
 ) -> bool {
     let name = to_str!(name_ptr, name_len);
     exec_context.set_field_value_from_name(name, value).is_ok()

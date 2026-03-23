@@ -1,7 +1,7 @@
 use crate::lex::{Lex, LexResult, LexWith, expect, skip_space};
 use crate::lhs_types::{Array, ArrayIntoIter, ArrayIter, Bytes, Map, MapIter, MapValuesIntoIter};
 use crate::rhs_types::{
-    BytesExpr, IntRange, IpRange, UninhabitedArray, UninhabitedBool, UninhabitedMap,
+    BytesExpr, IntRange, IpRange, UInt64Range, UninhabitedArray, UninhabitedBool, UninhabitedMap,
 };
 use crate::scheme::{FieldIndex, IndexAccessError};
 use crate::strict_partial_ord::StrictPartialOrd;
@@ -428,6 +428,7 @@ impl std::fmt::Display for Type {
             Self::Bool => write!(f, "Bool"),
             Self::Bytes => write!(f, "Bytes"),
             Self::Int => write!(f, "Int"),
+            Self::UInt64 => write!(f, "UInt64"),
             Self::Ip => write!(f, "Ip"),
             Self::Array(ty) => write!(f, "Array<{}>", Type::from(*ty)),
             Self::Map(ty) => write!(f, "Map<{}>", Type::from(*ty)),
@@ -483,6 +484,7 @@ mod private {
     impl SealedIntoValue for i32 {}
     impl SealedIntoValue for u32 {}
     impl SealedIntoValue for i64 {}
+    impl SealedIntoValue for u64 {}
 
     impl SealedIntoValue for IpAddr {}
     impl SealedIntoValue for Ipv4Addr {}
@@ -519,6 +521,15 @@ impl<'a> IntoValue<'a> for i64 {
     #[inline]
     fn into_value(self) -> LhsValue<'a> {
         LhsValue::Int(self)
+    }
+}
+
+impl<'a> IntoValue<'a> for u64 {
+    const TYPE: Type = Type::UInt64;
+
+    #[inline]
+    fn into_value(self) -> LhsValue<'a> {
+        LhsValue::UInt64(self)
     }
 }
 
@@ -653,6 +664,7 @@ impl<'a> From<&'a RhsValue> for LhsValue<'a> {
             RhsValue::Ip(ip) => LhsValue::Ip(*ip),
             RhsValue::Bytes(bytes) => LhsValue::Bytes(Bytes::Borrowed(bytes)),
             RhsValue::Int(integer) => LhsValue::Int(*integer),
+            RhsValue::UInt64(integer) => LhsValue::UInt64(*integer),
             RhsValue::Bool(b) => match *b {},
             RhsValue::Array(a) => match *a {},
             RhsValue::Map(m) => match *m {},
@@ -666,6 +678,7 @@ impl From<RhsValue> for LhsValue<'_> {
             RhsValue::Ip(ip) => LhsValue::Ip(ip),
             RhsValue::Bytes(bytes) => LhsValue::Bytes(Bytes::Owned(bytes.into())),
             RhsValue::Int(integer) => LhsValue::Int(integer),
+            RhsValue::UInt64(integer) => LhsValue::UInt64(integer),
             RhsValue::Bool(b) => match b {},
             RhsValue::Array(a) => match a {},
             RhsValue::Map(m) => match m {},
@@ -681,6 +694,7 @@ impl<'a> LhsValue<'a> {
             LhsValue::Ip(ip) => LhsValue::Ip(*ip),
             LhsValue::Bytes(bytes) => LhsValue::Bytes(Bytes::Borrowed(bytes)),
             LhsValue::Int(integer) => LhsValue::Int(*integer),
+            LhsValue::UInt64(integer) => LhsValue::UInt64(*integer),
             LhsValue::Bool(b) => LhsValue::Bool(*b),
             LhsValue::Array(a) => LhsValue::Array(a.as_ref()),
             LhsValue::Map(m) => LhsValue::Map(m.as_ref()),
@@ -693,6 +707,7 @@ impl<'a> LhsValue<'a> {
             LhsValue::Ip(ip) => LhsValue::Ip(ip),
             LhsValue::Bytes(bytes) => LhsValue::Bytes(Bytes::Owned(bytes.into_owned())),
             LhsValue::Int(i) => LhsValue::Int(i),
+            LhsValue::UInt64(i) => LhsValue::UInt64(i),
             LhsValue::Bool(b) => LhsValue::Bool(b),
             LhsValue::Array(arr) => LhsValue::Array(arr.into_owned()),
             LhsValue::Map(map) => LhsValue::Map(map.into_owned()),
@@ -792,6 +807,7 @@ impl Serialize for LhsValue<'_> {
                 }
             }
             LhsValue::Int(num) => num.serialize(serializer),
+            LhsValue::UInt64(num) => num.serialize(serializer),
             LhsValue::Bool(b) => b.serialize(serializer),
             LhsValue::Array(arr) => arr.serialize(serializer),
             LhsValue::Map(map) => map.serialize(serializer),
@@ -811,6 +827,7 @@ impl<'de> DeserializeSeed<'de> for LhsValueSeed<'_> {
         match self.0 {
             Type::Ip => Ok(LhsValue::Ip(std::net::IpAddr::deserialize(deserializer)?)),
             Type::Int => Ok(LhsValue::Int(i64::deserialize(deserializer)?)),
+            Type::UInt64 => Ok(LhsValue::UInt64(u64::deserialize(deserializer)?)),
             Type::Bool => Ok(LhsValue::Bool(bool::deserialize(deserializer)?)),
             Type::Bytes => Ok(LhsValue::Bytes(Bytes::deserialize(deserializer)?)),
             Type::Array(ty) => Ok(LhsValue::Array({
@@ -903,6 +920,7 @@ enum PrimitiveType {
     Bool,
     Bytes,
     Int,
+    UInt64,
     Ip,
 }
 
@@ -958,6 +976,7 @@ impl CompoundType {
             Type::Bool => Some(Self::new(PrimitiveType::Bool)),
             Type::Bytes => Some(Self::new(PrimitiveType::Bytes)),
             Type::Int => Some(Self::new(PrimitiveType::Int)),
+            Type::UInt64 => Some(Self::new(PrimitiveType::UInt64)),
             Type::Ip => Some(Self::new(PrimitiveType::Ip)),
             Type::Array(ty) => ty.push(Layer::Array),
             Type::Map(ty) => ty.push(Layer::Map),
@@ -978,6 +997,7 @@ impl CompoundType {
                 PrimitiveType::Bool => Type::Bool,
                 PrimitiveType::Bytes => Type::Bytes,
                 PrimitiveType::Int => Type::Int,
+                PrimitiveType::UInt64 => Type::UInt64,
                 PrimitiveType::Ip => Type::Ip,
             },
         }
@@ -1043,6 +1063,9 @@ declare_types!(
 
     /// A 64-bit integer number.
     Int(i64 | i64 | IntRange),
+
+    /// A 64-bit unsigned integer number.
+    UInt64(u64 | u64 | UInt64Range),
 
     /// An IPv4 or IPv6 address.
     ///
